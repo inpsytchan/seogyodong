@@ -81,7 +81,8 @@ body.lobby #rk{display:none}#rk{position:absolute;left:0;top:0;bottom:0;z-index:
 #join{position:absolute;inset:0;z-index:8;background:var(--night);display:grid;align-content:center;gap:14px;padding:26px;justify-items:center;text-align:center}
 #join>*{width:100%;max-width:420px}#who{position:absolute;left:10px;top:10px;z-index:9;width:44px;height:44px;padding:0;display:grid;place-items:center;border-radius:50%;color:var(--wine);border:1px solid var(--gold)}
 #login{position:absolute;inset:0;z-index:12;background:#5c0f1c99;display:grid;place-items:center;padding:16px}#login div{background:var(--night);border-radius:18px;padding:24px;width:min(340px,100%);display:grid;gap:12px;text-align:center}#pwm{margin:0;min-height:1.5em;font-weight:700}
-#pick{position:absolute;inset:0;z-index:8;background:var(--night);overflow-y:auto;padding:64px 16px 24px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}#pick h2{font-size:28px;color:var(--wine)}#ps{margin:0;font-weight:700;min-height:1.5em}
+#pick{position:absolute;inset:0;z-index:8;background:var(--night);overflow-y:auto;padding:64px 16px 24px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}#pick.wait{justify-content:center}#pick.wait #emo,#pick.wait #plain{display:none}#pick.wait #ps{font-size:18px;text-wrap:balance}#pick.wait #pt{font-size:clamp(28px,7.5vw,44px);animation:bob 1.2s ease-in-out infinite alternate}@keyframes bob{to{transform:translateY(-10px)}}#undo{margin-top:12px}#pick:not(.wait) #undo{display:none}
+#pick h2{font-size:28px;color:var(--wine)}#ps{margin:0;font-weight:700;min-height:1.5em}
 #emo{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;width:min(440px,100%)}@media(min-width:700px){#emo{grid-template-columns:repeat(6,minmax(0,1fr));width:min(560px,100%)}}
 #emo button{aspect-ratio:1;padding:0;font-size:clamp(30px,9vw,46px);line-height:1;border-radius:50%;border:3px solid var(--wine);background:#fff6f5;font-family:'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif}#emo button:disabled{opacity:.22;filter:grayscale(1);border-style:dashed}#emo .on{background:var(--wine)}
 #again2{margin-top:10px;font-size:15px;min-height:40px;padding:6px 16px}
@@ -115,7 +116,7 @@ body.lobby #rk{display:none}#rk{position:absolute;left:0;top:0;bottom:0;z-index:
   <div id="warn" hidden></div>
   <div id="taken" hidden><h2>다른 기기에서 진행하고 있어요</h2><p>관리자 화면은 한 곳에서만 움직여요.</p><button class="go" id="retake">이 기기에서 이어서 진행</button></div>
   <form id="join" hidden><div id="art2"></div><h1>브릿지 송년모임</h1><label for="name" style="font-size:20px">실명을 입력하세요</label><input id="name" maxlength="10" autocomplete="name" required><button class="go">다음</button></form>
-  <section id="pick" hidden><h2 id="pt"></h2><p id="ps" role="status"></p><div id="emo"></div><button id="plain" hidden>모양 없이 입장하기</button></section>
+  <section id="pick" hidden><h2 id="pt"></h2><p id="ps" role="status"></p><div id="emo"></div><button id="plain" hidden>모양 없이 입장하기</button><button id="undo">다른 구슬 고르기</button></section>
   <button id="who" aria-label="관리자 로그인" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.6-7 8-7s8 2.5 8 7"/></svg></button>
   <form id="login" hidden><div><h2>관리자 로그인</h2><label for="pw">비밀번호</label><input id="pw" type="password" inputmode="numeric" autocomplete="current-password" required><p id="pwm" role="alert"></p><button class="go">들어가기</button><button type="button" id="pwx">닫기</button></div></form>
  </main>
@@ -321,20 +322,24 @@ const meIn=()=>G.roster.find(p=>p.id===uid);
 function tryJoin(){ const me=meIn(); if(myName&&want!=null&&(!me||(want>=0&&me.e!==want))) send({t:'join',id:uid,name:myName,e:want}); }
 function openPick(){ picking=true; note=''; want=null; picker(); }
 function picker(){ $('pick').hidden=!picking; if(!picking) return; const used=new Set(G.roster.filter(p=>p.id!==uid).map(p=>p.e)), full=EMO.every((_,i)=>used.has(i));
-  $('pt').textContent=myName+' 님의 구슬을 골라 주세요'; $('ps').textContent=want!=null?'입장하는 중…':note||'다른 사람이 고른 모양은 흐리게 보여요'; $('plain').hidden=!full;
+  const wait=want!=null, away=Date.now()-lastState>8000; $('pick').classList.toggle('wait',wait);
+  $('pt').textContent=!wait?myName+' 님의 구슬을 골라 주세요':(want>=0?EMO[want]+' ':'')+(away?'진행자를 기다리고 있어요':'입장하는 중이에요');
+  $('ps').textContent=!wait?note||(away?'진행자가 아직 안 들어왔어요. 먼저 골라 두셔도 돼요':'다른 사람이 고른 모양은 흐리게 보여요'):away?'화면을 나가지 마세요! 진행자가 들어오면 자동으로 입장돼요':'잠깐이면 돼요. 화면을 나가지 마세요!'; $('plain').hidden=!full;
   if(!$('emo').children.length) EMO.forEach((x,i)=>{ const b=el('button',x); b.setAttribute('aria-label','구슬 모양 '+(i+1)); b.onclick=()=>{ want=i; tryJoin(); picker(); }; $('emo').append(b); });
   [...$('emo').children].forEach((b,i)=>{ b.disabled=used.has(i)||want!=null&&want!==i; b.className=want===i?'on':''; }); }
-function guestGot(m){ if(m?.t!=='state'||!Array.isArray(m.roster)) return; lastState=Date.now(); warn('');
+function guestGot(m){ if(m?.t!=='state'||!Array.isArray(m.roster)) return; const first=Date.now()-lastState>4000; lastState=Date.now(); warn('');
   const {el:e,...ph}=m.ph, t=Date.now()-e; G={roster:m.roster,ph:{...ph,t:G.ph.key===ph.key&&Math.abs(G.ph.t-t)<500?G.ph.t:t}};
+  if(want!=null&&first) tryJoin();
   const me=meIn(); if(want>=0&&want!=null&&G.roster.some(p=>p.id!==uid&&p.e===want)){ want=null; note='앗, 방금 다른 사람이 골랐어요. 다시 골라 주세요!'; }
   if(me){ acked=true; myName=me.name; if(want!=null&&(want<0||me.e===want)){ want=null; picking=false; } else if(want!=null&&G.ph.k!=='lobby'){ want=null; picking=false; } } else if(acked){ acked=false; myName=''; want=null; picking=false; }
   $('join').hidden=!!myName; picker(); render(); }
 if(!isHost){ $('join').hidden=false; $('name').value=store.get('pb-name')||'';
   $('join').onsubmit=e=>{ e.preventDefault(); const n=clean($('name').value); if(!n) return; myName=n; store.set('pb-name',n); $('name').blur(); $('join').hidden=true; openPick(); };
-  $('plain').onclick=()=>{ want=-1; tryJoin(); picker(); }; $('again2').onclick=openPick;
+  $('plain').onclick=()=>{ want=-1; tryJoin(); picker(); }; $('again2').onclick=openPick; $('undo').onclick=openPick;
   $('who').onclick=()=>{ $('login').hidden=false; $('pw').value=''; $('pwm').textContent=''; $('pw').focus(); }; $('pwx').onclick=()=>$('login').hidden=true;
   $('login').onsubmit=async e=>{ e.preventDefault(); $('pwm').textContent='확인하는 중…'; const k=await stretch($('pw').value.trim()); if(await sha(k)===ADMIN){ store.set('pb-admin',k); location.reload(); } else { $('pwm').textContent='비밀번호가 달라요'; $('pw').select(); } };
-  setInterval(()=>{ tryJoin(); if(ready&&Date.now()-lastState>12000){ warn('진행자 화면을 기다리는 중…'); send({t:'hi'}); } },3000);
+  setInterval(()=>{ if(picking){ tryJoin(); picker(); } },1200);
+  setInterval(()=>{ if(!picking) tryJoin(); if(ready&&Date.now()-lastState>12000){ warn('진행자 화면을 기다리는 중…'); send({t:'hi'}); } },3000);
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden) send({t:'hi'}); }); }
 
 /* ===== 소리: 파일 없이 브라우저가 직접 만든다. 화면을 한 번 눌러야 켜진다 ===== */
