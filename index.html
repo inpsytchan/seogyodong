@@ -46,6 +46,7 @@ ul,ol{list-style:none;margin:0;padding:0}
 h3{margin:0;font-size:18px;color:var(--gold)}
 #dock{position:absolute;right:20px;bottom:20px;z-index:5;display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;align-items:center;max-width:calc(100% - 24px)}
 #race{position:absolute;inset:0;display:flex}
+#map{position:absolute;right:0;top:0;bottom:0;width:max(48px,6vw);z-index:4;touch-action:none;cursor:ns-resize}#tip{margin:4px 0 0;font-size:14px;font-weight:600;opacity:.8;text-shadow:0 0 6px #fedadc,0 0 10px #fedadc}.peek #lobby,.peek #again2{opacity:0}#lobby,#again2{transition:opacity .2s}
 #lobby{position:absolute;left:0;right:0;top:0;padding:62px 16px 0;text-align:center;pointer-events:none}#hello{font-size:clamp(30px,6.5vw,72px);font-weight:800;line-height:1.15;letter-spacing:-.02em;text-shadow:0 0 6px #fedadc,0 0 14px #fedadc,0 0 22px #fedadc}#total{margin:6px 0 0;font-weight:700;font-size:clamp(15px,1.7vw,22px);text-shadow:0 0 6px #fedadc,0 0 10px #fedadc}
 body.lobby #rk{display:none}
 #rk{width:clamp(92px,13vw,168px);flex:none;background:#fff1f1;border-right:3px solid var(--gold);display:flex;flex-direction:column;padding:8px 6px}
@@ -92,7 +93,7 @@ body.lobby #rk{display:none}
 <div id="app">
  <main id="main">
   <div id="back"></div>
-  <section id="race" hidden><aside id="rk"><ol id="rkl"></ol></aside><canvas id="cv"></canvas><div id="lobby"><div id="hello" role="status"></div><p id="total"></p></div><div id="n3" class="jua" hidden></div>
+  <section id="race" hidden><aside id="rk"><ol id="rkl"></ol></aside><canvas id="cv"></canvas><div id="lobby"><div id="hello" role="status"></div><p id="total"></p><p id="tip">오른쪽 지도를 누르면 코스를 미리 볼 수 있어요</p></div><div id="map" role="slider" tabindex="0" aria-label="코스 미리보기 지도" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div><div id="n3" class="jua" hidden></div>
    <div id="res" hidden><h2 id="rest"></h2><div id="mine" class="jua"></div><ol id="resl"></ol><div id="outs"></div></div></section>
   <section class="page mid" id="wheel" hidden><h2 id="wht" style="font-size:clamp(26px,5vw,60px);color:var(--gold)"></h2><svg id="whs" viewBox="-110 -122 220 234" role="img" aria-label="앞번호부터 또는 뒷번호부터를 정하는 돌림판"></svg></section>
   <section class="page" id="last" hidden><h2 id="lat" style="font-size:clamp(28px,5vw,60px);color:var(--gold)"></h2><div id="lam" class="hero jua" style="min-height:0"></div><ol id="lal" class="grid"></ol></section>
@@ -276,7 +277,7 @@ let pt=0, pushed=0;
 /* 관리자 화면이 두 곳에서 열리면 나중에 연 쪽이 이어받고 먼저 쪽은 멈춘다 */
 const hid=rid(8); let ht=0, seenHt=0, active=false, claimT=0;
 function claim(){ if(active) return push(true); if(claimT||!$('taken').hidden) return; send({t:'hi',host:1}); claimT=setTimeout(()=>{ claimT=0; take(); },1800); }
-function take(){ ht=Math.max(Date.now(),seenHt+1); active=true; $('taken').hidden=true; save(true); }
+function take(){ ht=Math.max(Date.now(),seenHt+1); active=true; $('taken').hidden=true; warn(''); save(true); }
 function rival(m){ if(m?.t!=='state'||m.hid===hid) return; seenHt=Math.max(seenHt,m.ht||0); if(active&&m.ht<ht) return push(true);
   if(active){ active=false; $('taken').hidden=false; } const {el:e,...ph}=m.ph; G={roster:m.roster,ph:{...ph,t:Date.now()-e}}; render(); }
 function push(nowPlease){ if(!active) return; const go=()=>{ clearTimeout(pt); pt=0; pushed=Date.now(); const {t,...ph}=G.ph; send({t:'state',hid,ht,roster:G.roster,ph:{...ph,el:Date.now()-t}}); };
@@ -293,7 +294,7 @@ function spin(){ const p=G.ph, P=people(sim,p.out); if(!done) return; const u=cr
 function roll(out=[],seed=newSeed()){ phase('race',{seed,players:G.roster.filter(p=>!out.includes(p.id)),out:[]}); }
 const lobby=()=>phase('lobby',{seed:newSeed()});
 function drop(id){ G.ph.out=[...G.ph.out,id]; save(true); }
-function next(){ const p=G.ph; if(p.k==='lobby') roll([],p.seed); else if(p.k==='race') spin(); else lobby(); }
+function next(){ const p=G.ph; if(!active){ warn('아직 연결 중이에요. 잠시 뒤에 다시 눌러 주세요.'); return; } if(p.k==='lobby'){ if(!G.roster.length){ hello=[]; $('hello').textContent='아직 들어온 사람이 없어요'; helloT=Date.now()+2500; return; } roll([],p.seed); } else if(p.k==='race') spin(); else lobby(); }
 if(isHost){
   try{ const s=JSON.parse(store.get('pb5-'+room)); if(s&&Date.now()-s.at<12*3600e3){ G=s.G; } }catch{}
   const url=location.href.split(/[?#]/)[0];
@@ -357,7 +358,7 @@ function render(){
   $('menu').hidden=!isHost; $('who').hidden=isHost||k!=='lobby'; $('again2').hidden=isHost||k!=='lobby'||!meIn()||picking; $('clear').hidden=$('names').hidden=k!=='lobby'; $('stop').hidden=k!=='race'; $('reset').hidden=k==='lobby'; if(fresh&&k!=='lobby') $('side').hidden=true;
   if(known) ids.filter(i=>!known.has(i)).forEach(i=>hello.push(i)); if(known||isHost||ids.length||lastState) known=new Set(ids);
   if(k==='lobby'){ $('total').textContent=`구슬 ${ids.length}개가 기다리는 중`; if(isHost) chips($('names'),[...ids].reverse(),id=>{ G.roster=G.roster.filter(q=>q.id!==id); save(true); }); } else hello=[];
-  if(isHost){ $('go2').textContent={lobby:'핀볼 시작',race:'핀볼 완료 → 돌림판',wheel:'처음으로'}[k]; $('go2').disabled=k==='lobby'&&ids.length<2; dock(); }
+  if(isHost){ $('go2').textContent={lobby:'핀볼 시작',race:'핀볼 완료 → 돌림판',wheel:'처음으로'}[k]; $('go2').disabled=false; dock(); }
   rankSig='';
 }
 /* 입장 안내: 새 구슬이 들어올 때마다 크게 한 번 */
@@ -376,6 +377,11 @@ document.fonts?.load(`800 40px 'Noto Serif'`,'10'); document.fonts?.load(`700 20
 const RED='#ad1d33';
 const GLOW=['255,255,255','173,29,51','255,150,165'].map(c=>{ const k=document.createElement('canvas'); k.width=k.height=64; const q=k.getContext('2d'), d=q.createRadialGradient(32,32,0,32,32,32); d.addColorStop(0,`rgba(${c},.75)`); d.addColorStop(1,`rgba(${c},0)`); q.fillStyle=d; q.fillRect(0,0,64,64); return k; });
 let cam=0, camX=50, lift=1, zoom=0;
+/* 오른쪽 지도: 누르거나 끄는 동안 그 구간을 보여 주고, 손을 떼면 2초 뒤 돌아온다 */
+let peekY=null, peekEnd=0, peekTop=0, peekMix=0;
+{ const M=$('map'), at=y=>{ const h=cv.clientHeight; if(!sim||!h) return; const q=Math.max(0,Math.min(1,(y-cv.getBoundingClientRect().top-8)/(h-16))); peekY=q*(sim.H+46)-30; peekEnd=1e18; M.setAttribute('aria-valuenow',Math.round(q*100)); };
+  M.onpointerdown=e=>{ M.setPointerCapture(e.pointerId); at(e.clientY); }; M.onpointermove=e=>{ if(peekEnd>1e17) at(e.clientY); }; M.onpointerup=M.onpointercancel=()=>{ peekEnd=performance.now()+2000; };
+  M.onkeydown=e=>{ const d={ArrowDown:40,ArrowUp:-40}[e.key]; if(d&&sim){ e.preventDefault(); peekY=Math.max(-30,Math.min(sim.H+16,(peekY??0)+d)); peekEnd=performance.now()+2000; } }; }
 function frame(){
   requestAnimationFrame(frame); tick(); const p=G.ph; if(p.k==='wheel') return wheel(p); if(p.k!=='race'&&p.k!=='lobby') return;
   if(p.k==='lobby'){ const key='L'+p.seed+JSON.stringify(G.roster); if(simKey!==key){ simKey=key; sim=makeSim(p.seed,G.roster); cam=0; camX=50; done=false; } $('n3').hidden=$('res').hidden=true; draw(people(sim,[])); return; }
@@ -423,11 +429,11 @@ function wheel(p){
 function draw(P){
   const w=cv.clientWidth,h=cv.clientHeight,dpr=Math.min(3,devicePixelRatio||1); if(!w||!h) return;
   if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){ cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr); }
-  const mm=Math.max(16,w*.045), wide=Math.max(Math.min((w-mm)/103,h/82),w<480?(w-mm)/62:0), near=Math.max(wide,Math.min(w-mm,h)/34), goal=!isHost&&sim.steps&&sim.balls.some(b=>b.id===uid&&!b.done&&!P.x.has(b.id))?near:wide, s=zoom=sim.steps&&zoom?zoom+(goal-zoom)*.05:goal, vh=h/s, st=sim.steps, T=performance.now()/1000;
+  const mm=Math.max(24,w*.045), wide=Math.max(Math.min((w-mm)/103,h/82),w<480?(w-mm)/62:0), near=Math.max(wide,Math.min(w-mm,h)/34), goal=!isHost&&sim.steps&&sim.balls.some(b=>b.id===uid&&!b.done&&!P.x.has(b.id))?near:wide, pk=peekY!=null&&performance.now()<peekEnd, want=pk?(w-mm)/103:goal, s=zoom=zoom?zoom+(want-zoom)*(pk||peekMix>.02||!sim.steps?.22:.05):want, vh=h/s, st=sim.steps, T=performance.now()/1000;
   const own=!isHost&&sim.balls.find(b=>b.id===uid&&!b.done&&!P.x.has(b.id)), lead=st&&own||sim.balls.filter(b=>!b.done&&!P.x.has(b.id)).reduce((a,b)=>!a||b.y>a.y?b:a,null);
   cam+=((lead?Math.min(lead.y,sim.H):0)-cam)*(own?.13:.08); camX+=((lead&&st?lead.x:50)-camX)*(own?.12:.06); lift=st?lift*.96:1;
-  const W=(w-mm)/s, ox=W>=100?(w-mm-100*s)/2:-Math.max(-1.5,Math.min(101.5-W,camX-W/2))*s;   // 휴대폰은 확대해서 선두를 따라간다
-  const base=Math.max(-30,Math.min(cam-vh*.5,sim.H+16-vh)), head=(w<480?165:Math.min(200,h*.25))/s, high=5-(Math.ceil(sim.balls.length/5)-1)*7.2-6, top=base+(Math.min(-30,high-head)-base)*(st&&lift<.02?0:lift), Y=y=>(y-top)*s, X=x=>ox+x*s, vis=(a,b)=>b>top-6&&a<top+vh+6;
+  if(!pk) peekY=null; document.body.classList.toggle('peek',pk); const W=(w-mm)/s, ox=W>=100?(w-mm-100*s)/2:-Math.max(-1.5,Math.min(101.5-W,camX-W/2))*s;   // 휴대폰은 확대해서 선두를 따라간다
+  const base=Math.max(-30,Math.min(cam-vh*.5,sim.H+16-vh)), head=(w<480?165:Math.min(200,h*.25))/s, high=5-(Math.ceil(sim.balls.length/5)-1)*7.2-6, own0=base+(Math.min(-30,high-head)-base)*(st&&lift<.02?0:lift), aim=pk?Math.max(-30,Math.min(peekY-vh/2,sim.H+16-vh)):peekTop, top=(peekTop=peekMix<.05&&pk?aim:peekTop+(aim-peekTop)*.3,peekMix+=((pk?1:0)-peekMix)*.2,own0*(1-peekMix)+peekTop*peekMix), Y=y=>(y-top)*s, X=x=>ox+x*s, vis=(a,b)=>b>top-6&&a<top+vh+6;
   g.setTransform(dpr,0,0,dpr,0,0); g.fillStyle='#fedadc'; g.fillRect(0,0,w,h);
   const glow=(x,y,r,c)=>g.drawImage(GLOW[c],X(x)-r*s,Y(y)-r*s,2*r*s,2*r*s);
   const line=(x1,y1,x2,y2,wd,c)=>{ g.lineWidth=wd*s; g.strokeStyle=c; g.beginPath(); g.moveTo(X(x1),Y(y1)); g.lineTo(X(x2),Y(y2)); g.stroke(); };
